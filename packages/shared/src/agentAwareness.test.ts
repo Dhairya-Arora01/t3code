@@ -272,6 +272,9 @@ describe("projectThreadAwarenessV2", () => {
     expect(denied({})?.phase).toBe("waiting_for_input");
     expect(denied({ lastVisitedAt: updatedAt })).toBeNull();
     expect(denied({ settledOverride: "settled" })).toBeNull();
+    const pendingBackgroundTasks = [{ taskId: "build", kind: "subagent" as const }];
+    expect(denied({ pendingBackgroundTasks })?.phase).toBe("waiting_for_input");
+    expect(denied({ pendingBackgroundTasks, lastVisitedAt: updatedAt })?.phase).toBe("running");
   });
 
   it("reports an async question as input while the run keeps working", () => {

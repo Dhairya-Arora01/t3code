@@ -2064,6 +2064,31 @@ describe("ClaudeAdapter approvals, permissions, settings restrictions & plan mod
         );
       }
 
+      // No run may be listening any more when an idle agent is blocked.
+      yield* Effect.scoped(
+        Effect.gen(function* () {
+          const h = yield* makeClaudeHarness();
+          yield* h.startTurn("Have an agent deploy it.");
+          yield* h.claude.emitAll([
+            F.assistantToolUse({ id: "call", name: "Agent", input: { prompt: "Deploy it." } }),
+            F.taskStarted({
+              taskId: "agent",
+              toolUseId: "call",
+              description: "Deploy it",
+              isBackgrounded: true,
+            }),
+            F.result(),
+          ]);
+          yield* h.awaitTerminal(1);
+          yield* h.claude.emitAndWait(F.permissionDenied("Bash", "deploy", "No", "agent"));
+          const notice = yield* h.harness.awaitEventOf(
+            "turn_item.updated",
+            ({ turnItem }) => turnItem.type === "system_notice",
+          );
+          assert.isTrue(notice.sessionScoped);
+        }),
+      );
+
       // Claude can be blocked in a background wake before its run attaches.
       yield* Effect.scoped(
         Effect.gen(function* () {

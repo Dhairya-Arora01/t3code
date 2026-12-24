@@ -7385,12 +7385,15 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
           options?: {
             readonly level: "info" | "warning";
             readonly id?: OrchestrationV2TurnItem["id"];
+            /** Set after the turn ended, when its run may no longer take events. */
+            readonly sessionScoped?: boolean;
           },
         ) {
           const now = yield* DateTime.now;
           yield* emitProviderEvent({
             type: "turn_item.updated",
             driver: CLAUDE_PROVIDER,
+            ...(options?.sessionScoped === true ? { sessionScoped: true } : {}),
             turnItem: {
               id:
                 options?.id ??
@@ -13397,9 +13400,9 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             message.agent_id !== undefined
           ) {
             const agent = (yield* Ref.get(sessionSubagentsByTaskId)).get(message.agent_id)?.task;
+            const active = yield* Ref.get(activeTurn);
             const turn =
-              (yield* Ref.get(activeTurn)) ??
-              (agent && settledTurnByNativeThread.get(liveQuery.nativeThreadId));
+              active ?? (agent && settledTurnByNativeThread.get(liveQuery.nativeThreadId));
             // An agent a wake started is still buffered, so its block waits there for the wake's run.
             if (turn !== undefined) {
               yield* emitSystemNotice(
@@ -13409,7 +13412,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
                   message,
                   agent?.title ? `subagent "${agent.title}"` : "a subagent",
                 ),
-                { level: "info" },
+                { level: "info", sessionScoped: active === null },
               );
               return;
             }

@@ -183,14 +183,20 @@ export function projectThreadAwarenessV2(
   ) {
     return null;
   }
-  // Blocked tool calls need the user until they open the thread; after that there is no news left.
-  if (phase === "completed" && thread.latestRunPermissionDenied === true) {
+  // Blocked tool calls need the user until they open the thread, even while background work holds
+  // it; after that there is no news left.
+  if (
+    thread.latestRunPermissionDenied === true &&
+    thread.delegatedFrom == null &&
+    thread.settledOverride !== "settled" &&
+    (phase === "completed" || (phase === "running" && runStatus === "completed"))
+  ) {
     const seen =
       thread.lastVisitedAt != null &&
       thread.latestRunCompletedAt != null &&
       DateTime.isGreaterThanOrEqualTo(thread.lastVisitedAt, thread.latestRunCompletedAt);
-    if (seen) return null;
-    phase = "waiting_for_input";
+    if (!seen) phase = "waiting_for_input";
+    else if (phase === "completed") return null;
   }
   const detail =
     phase === "completed"

@@ -556,19 +556,25 @@ describe("v2 thread shell lists", () => {
   });
 
   it("needs the user after the provider blocked tool calls, until they open the thread", () => {
-    const denied = presentThreadShell(environmentId, {
+    const shell = {
       ...v2ThreadShell,
-      status: "completed",
+      status: "completed" as const,
       latestRunId: RunId.make("denied-run"),
       latestRunCompletedAt: DateTime.makeUnsafe("2026-12-07T11:30:00.000Z"),
       latestRunPermissionDenied: true,
-    });
-    expect(resolveThreadListStatus(denied)).toBe("action");
-    const row = (lastVisitedAt: string | null) =>
-      resolveThreadListRowStatus({ ...denied, lastVisitedAt });
-    expect(row(null)).toBe("action");
-    expect(row("2026-12-07T11:00:00.000Z")).toBe("action");
-    expect(row("2026-12-07T12:00:00.000Z")).toBe("ready");
+    };
+    // Background work the thread waits on does not hide the block in Working.
+    const pendingBackgroundTasks = [{ taskId: "build", kind: "subagent" as const }];
+    for (const thread of [shell, { ...shell, pendingBackgroundTasks }]) {
+      const denied = presentThreadShell(environmentId, thread);
+      expect(isThreadWorking(denied)).toBe(false);
+      expect(resolveThreadListStatus(denied)).toBe("action");
+      const row = (lastVisitedAt: string | null) =>
+        resolveThreadListRowStatus({ ...denied, lastVisitedAt });
+      expect(row(null)).toBe("action");
+      expect(row("2026-12-07T11:00:00.000Z")).toBe("action");
+      expect(row("2026-12-07T12:00:00.000Z")).toBe("ready");
+    }
   });
 
   it("asks for input while the agent waits on work only the user can finish", () => {

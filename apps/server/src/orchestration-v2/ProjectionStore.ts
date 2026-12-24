@@ -328,7 +328,8 @@ export function isSnoozed(
     | "status"
     | "pendingRuntimeRequest"
     | "pendingGuestMessageCount"
-  >,
+  > &
+    Pick<OrchestrationV2ThreadShell, "latestRunPermissionDenied">,
   nowMs: number,
 ): boolean {
   const snoozedUntilMs = epochMillis(thread.snoozedUntil);
@@ -346,7 +347,7 @@ export function isSnoozed(
   }
   const completedAtMs = epochMillis(thread.latestRunCompletedAt);
   const wokeOnError =
-    thread.status === "failed" &&
+    (thread.status === "failed" || thread.latestRunPermissionDenied === true) &&
     (snoozedAtMs === null || (completedAtMs !== null && completedAtMs > snoozedAtMs));
   return !wokeOnError;
 }

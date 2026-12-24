@@ -74,7 +74,10 @@ export function hasQueuedTurnStart(
 }
 
 export interface ThreadSnoozeShell extends QueuedThreadShell {
-  readonly source?: Pick<EnvironmentThreadShell["source"], "pendingRuntimeRequest">;
+  readonly source?: Pick<
+    EnvironmentThreadShell["source"],
+    "pendingRuntimeRequest" | "latestRunPermissionDenied"
+  >;
   readonly snoozedUntil?: string | null;
   readonly snoozedAt?: string | null;
   readonly hasPendingApprovals: boolean;
@@ -93,7 +96,8 @@ function pendingQuestionAt(shell: ThreadSnoozeShell): string | null {
 }
 
 /**
- * Only a request for the user or a fresh failure ends a snooze early. Completed runs never do:
+ * Only a request for the user, a fresh failure or a run that ended on a blocked tool call ends a
+ * snooze early. Other completed runs never do:
  * a snoozed long-running thread keeps waking itself for background work and stays hidden
  * until its timer.
  */
@@ -125,8 +129,9 @@ function threadRaisedHandWhileSnoozed(shell: ThreadSnoozeShell): boolean {
 // Legacy sessions only expose the runtime timestamp.
 function failureEdgeAt(shell: ThreadSnoozeShell): string | null | undefined {
   const runtime = shell.runtime ?? shell.session ?? null;
-  if (runtime?.status !== "error" && runtime?.status !== "failed") return undefined;
   const latestRun = shell.latestRun ?? shell.latestTurn ?? null;
+  if (shell.source?.latestRunPermissionDenied === true) return latestRun?.completedAt ?? null;
+  if (runtime?.status !== "error" && runtime?.status !== "failed") return undefined;
   if (latestRun?.status === "failed") {
     return latestRun.completedAt ?? null;
   }

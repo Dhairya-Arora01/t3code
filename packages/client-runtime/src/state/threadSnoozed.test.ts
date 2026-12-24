@@ -150,6 +150,13 @@ describe("effectiveSnoozed", () => {
       };
       expect(effectiveSnoozed(shell, { now: NOW })).toBe(wokeAt === null);
       expect(threadWokeAt(shell, { now: NOW })).toBe(wokeAt);
+      // A completed run that ended on a blocked tool call wakes the thread the same way.
+      const blocked: ThreadSnoozeShell = {
+        ...shell,
+        runtime: { status: "completed", updatedAt: "2026-04-10T11:00:00.000Z" },
+        source: { pendingRuntimeRequest: null, latestRunPermissionDenied: true },
+      };
+      expect(threadWokeAt(blocked, { now: NOW })).toBe(wokeAt);
     },
   );
 

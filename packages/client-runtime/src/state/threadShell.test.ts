@@ -575,6 +575,26 @@ describe("v2 thread shell lists", () => {
       expect(row("2026-12-07T11:00:00.000Z")).toBe("action");
       expect(row("2026-12-07T12:00:00.000Z")).toBe("ready");
     }
+
+    // Neither does work it delegated to another machine.
+    const { registry, threads, snapshotAtom } = makeHarness([environmentId, remoteEnvironmentId]);
+    registry.set(snapshotAtom(environmentId), { ...v2ShellSnapshot, threads: [shell] });
+    registry.set(snapshotAtom(remoteEnvironmentId), {
+      ...v2ShellSnapshot,
+      threads: [
+        {
+          ...v2ThreadShell,
+          id: ThreadId.make("remote-child"),
+          status: "running",
+          latestRunId: RunId.make("remote-run"),
+          activityRunStatus: "running",
+          delegatedFrom: { environmentId, threadId: shell.id, title: "Parent" },
+        },
+      ],
+    });
+    const parent = registry.get(threads.threadShellAtom({ environmentId, threadId: shell.id }))!;
+    expect(resolveThreadListStatus(parent)).toBe("action");
+    expect(isThreadWorking(parent)).toBe(false);
   });
 
   it("asks for input while the agent waits on work only the user can finish", () => {

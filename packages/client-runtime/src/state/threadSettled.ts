@@ -531,7 +531,7 @@ export function hasUnseenRunFailure(thread: UnseenRunInput): boolean {
   return thread.latestRun?.status === "failed" && hasUnseenRunEnd(thread);
 }
 
-/** The provider blocked tool calls in the latest run, and the user has not opened it since. */
+/** The latest run ended on tool calls the provider blocked, and the user has not opened it since. */
 export function hasUnseenPermissionDenial(
   thread: UnseenRunInput & {
     readonly source?:

@@ -109,7 +109,7 @@ export interface ThreadRunSummary {
    * generating while the server settles it.
    */
   readonly turnEnded?: boolean;
-  /** The run completed, but the provider blocked tool calls in it without asking the user. */
+  /** The run ended on tool calls the provider blocked without asking the user. */
   readonly permissionDenied?: true;
   /**
    * Set while the run is open but its provider has not started a turn, so the

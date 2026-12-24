@@ -25,7 +25,7 @@ export interface ThreadActivitySnapshot {
   readonly requestId: string | null;
   readonly runId: RunId | null;
   readonly runStatus: OrchestrationV2RunStatus | null;
-  /** The run completed with tool calls the provider blocked, so it needs the user. */
+  /** The run ended on tool calls the provider blocked, so it needs the user. */
   readonly permissionDenied?: boolean;
 }
 

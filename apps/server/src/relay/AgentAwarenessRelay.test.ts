@@ -533,7 +533,7 @@ describe("AgentAwarenessRelay", () => {
       const now = DateTime.makeUnsafe(NOW);
       const events = yield* Queue.unbounded<OrchestrationV2DomainEvent>();
       const pulls = yield* Queue.unbounded<void>();
-      const { relay, shellReads, currentShell, publications } = yield* makeTestRelay({
+      const { relay, shellReads, currentShell, publications, secrets } = yield* makeTestRelay({
         domainEvents: Stream.fromEffectRepeat(
           Queue.offer(pulls, undefined).pipe(Effect.andThen(Queue.take(events))),
         ),
@@ -588,6 +588,26 @@ describe("AgentAwarenessRelay", () => {
         },
       });
       assert.equal(publications.at(-1)?.state?.phase, "waiting_for_input");
+
+      // A restarted server has no event for the finished run, so the saved wait has to clear it.
+      yield* Effect.scoped(
+        Effect.gen(function* () {
+          const restarted = yield* makeTestRelay({ sharedSecrets: secrets });
+          yield* Ref.set(restarted.currentShell, denied);
+          yield* restarted.relay.start();
+          yield* TestClock.adjust("1 second");
+          yield* restarted.relay.drain;
+          yield* Ref.set(restarted.currentShell, { ...denied, lastVisitedAt: now });
+          yield* TestClock.adjust("4 minutes");
+          yield* restarted.relay.drain;
+          yield* TestClock.adjust("5 seconds");
+          yield* restarted.relay.drain;
+          assert.deepEqual(
+            restarted.publications.map(({ state }) => state?.phase ?? null),
+            ["waiting_for_input", null],
+          );
+        }),
+      );
 
       yield* Ref.set(currentShell, { ...denied, lastVisitedAt: now });
       yield* visit;

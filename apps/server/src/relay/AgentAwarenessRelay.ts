@@ -395,7 +395,11 @@ function resolveAgentAwarenessRelayPublishSnapshot(input: {
     subagentWait,
     waitRequestId:
       subagentWait?.requestId ??
-      (ownRequest !== null && ownRequest.kind !== "auth_refresh" ? ownRequest.id : null),
+      (ownRequest !== null && ownRequest.kind !== "auth_refresh"
+        ? ownRequest.id
+        : input.thread.value.latestRunPermissionDenied === true
+          ? input.thread.value.latestRunId
+          : null),
     reason: "snapshot",
   };
 }
@@ -766,6 +770,11 @@ export const makeWithSource = Effect.fn("AgentAwarenessRelay.makeWithSource")(fu
     ) {
       if (Option.isNone(thread) || !terminalWorkSinceStart(thread.value, startedAt)) return;
     }
+    // Startup does not read finished runs, so after a restart only this record republishes the wait.
+    const waitsForVisit =
+      snapshot.state?.phase === "waiting_for_input" &&
+      Option.isSome(thread) &&
+      thread.value.latestRunPermissionDenied === true;
     const heartbeatDue =
       heartbeatDueByWorkingThread.get(threadId) === true &&
       isHeartbeatPhase(snapshot.state?.phase) &&
@@ -780,7 +789,7 @@ export const makeWithSource = Effect.fn("AgentAwarenessRelay.makeWithSource")(fu
       // Clear moot deadlines so later transient nulls cannot skip their deferral window.
       publishConfirmDeadlines.delete(threadId);
       heldCompletions.delete(threadId);
-      yield* setPendingRemoval(threadId, false);
+      yield* setPendingRemoval(threadId, waitsForVisit);
       yield* Effect.logDebug("agent activity publish skipped; projected state unchanged", {
         environmentId,
         threadId,
@@ -929,7 +938,7 @@ export const makeWithSource = Effect.fn("AgentAwarenessRelay.makeWithSource")(fu
     yield* Ref.update(publishedStateByThreadRef, (publishedStates) =>
       new Map(publishedStates).set(threadId, publishIdentity),
     );
-    yield* setPendingRemoval(threadId, false);
+    yield* setPendingRemoval(threadId, waitsForVisit);
   });
 
   const readAwarenessThread = (threadId: ThreadId) =>
@@ -1257,6 +1266,7 @@ export const makeWithSource = Effect.fn("AgentAwarenessRelay.makeWithSource")(fu
           ) {
             unseenDenials.set(threadId, event.payload.completedAt);
           } else if (
+            event.type === "run.created" ||
             event.type === "thread.settled" ||
             event.type === "thread.archived" ||
             event.type === "thread.deleted"

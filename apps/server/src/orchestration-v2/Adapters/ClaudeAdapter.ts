@@ -4,6 +4,7 @@ import {
   compactDynamicToolOutput,
   mcpToolResultOutput,
   toolOutputImages,
+  SEND_TO_USER_TOOL_NAME,
 } from "@t3tools/shared/toolOutput";
 import { makeProviderTextDeltaCoalescer } from "./ProviderTextDeltaCoalescer.ts";
 import {
@@ -6762,6 +6763,7 @@ const CLAUDE_BOOKKEEPING_TOOL_NAMES = new Set([
   "TodoWrite",
   "ToolSearch",
   "SendUserMessage",
+  `mcp__t3-code__${SEND_TO_USER_TOOL_NAME}`,
 ]);
 // A forked skill's or stopped agent's notification summary only repeats its title.
 function claudeNotificationResult(
@@ -7419,22 +7421,20 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             },
           });
         });
-        // A later call that worked means Claude carried on, so earlier blocks only leave a quiet
-        // row. A sibling from the same message was already sent when the block arrived.
+        /** Blocks the turn moved on from only leave a quiet row. `keepBatch` stays blocked. */
         const passBlockedToolCalls = Effect.fnUntraced(function* (
           turn: ActiveClaudeTurnContext,
-          toolUseId: string,
+          passedBy: string,
+          keepBatch?: string,
         ) {
-          const batch = turn.unresolvedToolUseBatches.get(toolUseId);
-          const toolName = findToolCall(turn, toolUseId)?.toolName;
-          if (batch === undefined || (toolName && CLAUDE_BOOKKEEPING_TOOL_NAMES.has(toolName)))
-            return;
-          const passed = turn.blockedToolCalls.filter((call) => call.batch !== batch);
+          const passed = turn.blockedToolCalls.filter(
+            (call) => keepBatch === undefined || call.batch !== keepBatch,
+          );
           if (passed.length === 0) return;
-          turn.blockedToolCalls = turn.blockedToolCalls.filter((call) => call.batch === batch);
+          turn.blockedToolCalls = turn.blockedToolCalls.filter((call) => !passed.includes(call));
           yield* emitSystemNotice(
             turn,
-            `permission-denied:${toolUseId}`,
+            `permission-denied:${passedBy}`,
             claudeBlockedCallNotices(passed),
             { level: "info" },
           );
@@ -11780,6 +11780,8 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             context.pendingSteers.delete(uuid);
             // Claude now answers this steer, and that answer's result ends the turn.
             absorbHeldResult(context);
+            // The user has spoken since those calls were blocked.
+            if (steer.direct) yield* passBlockedToolCalls(context, uuid);
             // A result echo arrives after the reply, too late to use as its start position.
             yield* emitSteerStatus(
               context,
@@ -12591,6 +12593,8 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             }
           }
           const isWakeTurnStart = isClaudeTurnStartMessage(message);
+          const isBlockedCall =
+            message.type === "system" && message.subtype === "permission_denied";
           const isWakeEvidence =
             isPendingTaskNotification ||
             isPendingSubagentNotification ||
@@ -12601,7 +12605,8 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             message.type === "assistant" ||
             message.type === "user" ||
             message.type === "result" ||
-            message.type === "rate_limit_event";
+            message.type === "rate_limit_event" ||
+            isBlockedCall;
           if (!isWakeEvidence) {
             return;
           }
@@ -12617,7 +12622,8 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             retired != null &&
             (isClaudeRootTurnFrame(message) ||
               message.type === "result" ||
-              message.type === "rate_limit_event")
+              message.type === "rate_limit_event" ||
+              isBlockedCall)
           ) {
             if (isClaudeEmptyTaskNotificationSuccess(message)) {
               yield* setRetiredLatch(wakeInput.nativeThreadId, "unopened");
@@ -13392,19 +13398,23 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             message.subtype === "permission_denied" &&
             message.agent_id !== undefined
           ) {
+            const agent = (yield* Ref.get(sessionSubagentsByTaskId)).get(message.agent_id)?.task;
             const turn =
               (yield* Ref.get(activeTurn)) ??
-              settledTurnByNativeThread.get(liveQuery.nativeThreadId);
-            if (turn === undefined) return;
-            const title = (yield* Ref.get(sessionSubagentsByTaskId)).get(message.agent_id)?.task
-              .title;
-            yield* emitSystemNotice(
-              turn,
-              `permission-denied:${message.tool_use_id}`,
-              claudeBlockedCallNotice(message, title ? `subagent "${title}"` : "a subagent"),
-              { level: "info" },
-            );
-            return;
+              (agent && settledTurnByNativeThread.get(liveQuery.nativeThreadId));
+            // An agent a wake started is still buffered, so its block waits there for the wake's run.
+            if (turn !== undefined) {
+              yield* emitSystemNotice(
+                turn,
+                `permission-denied:${message.tool_use_id}`,
+                claudeBlockedCallNotice(
+                  message,
+                  agent?.title ? `subagent "${agent.title}"` : "a subagent",
+                ),
+                { level: "info" },
+              );
+              return;
+            }
           }
           const context =
             (yield* Ref.get(activeTurn)) ??
@@ -14721,8 +14731,17 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
           for (const { toolResult, output } of claudeToolResultEntriesFromMessage(message)) {
             // A foreground fork's stream opens with a placeholder result for its own launch call.
             if (parentToolUseIdFromSdkMessage(message) === toolResult.tool_use_id) continue;
-            if (!isClaudeToolResultError(toolResult)) {
-              yield* passBlockedToolCalls(context, toolResult.tool_use_id);
+            // A later call that worked means Claude carried on. A sibling from the blocked call's
+            // own message was already sent when the block arrived.
+            const batch = context.unresolvedToolUseBatches.get(toolResult.tool_use_id);
+            if (
+              batch !== undefined &&
+              !isClaudeToolResultError(toolResult) &&
+              !CLAUDE_BOOKKEEPING_TOOL_NAMES.has(
+                findToolCall(context, toolResult.tool_use_id)?.toolName ?? "",
+              )
+            ) {
+              yield* passBlockedToolCalls(context, toolResult.tool_use_id, batch);
             }
             context.unresolvedToolUseBatches.delete(toolResult.tool_use_id);
             const subagent = yield* resolveSubagentByToolUseId(context, toolResult.tool_use_id);

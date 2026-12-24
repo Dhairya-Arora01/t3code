@@ -2011,6 +2011,78 @@ describe("ClaudeAdapter approvals, permissions, settings restrictions & plan mod
       }).pipe(Effect.provide(layerAdapterTest)),
   );
 
+  // regression: #18386
+  it.effect("asks for the user only while a call Claude Code blocked still stands", () =>
+    Effect.gen(function* () {
+      const block = [
+        F.assistantToolUse({ id: "deploy", name: "Bash", input: { command: "deploy" } }),
+        F.permissionDenied("Bash", "deploy", "Deploys to production"),
+        F.toolResult({ toolUseId: "deploy", content: "Denied.", isError: true }),
+      ];
+      const outcome = Effect.fnUntraced(function* (h: ClaudeHarness, terminals: number) {
+        const terminal = yield* h.awaitTerminal(terminals);
+        const notices = h.harness
+          .eventsOf("turn_item.updated")
+          .flatMap(({ turnItem }) => (turnItem.type === "system_notice" ? [turnItem.level] : []));
+        return [terminal.status === "completed" && terminal.permissionDenied === true, notices];
+      });
+
+      // Telling the user about the block is not a way past it.
+      yield* Effect.scoped(
+        Effect.gen(function* () {
+          const h = yield* makeClaudeHarness();
+          yield* h.startTurn("Deploy it.");
+          const send = "mcp__t3-code__send_to_user";
+          yield* h.claude.emitAll([
+            ...block,
+            F.assistantToolUse({ id: "tell", name: send, input: { message: "Blocked." } }),
+            F.toolResult({ toolUseId: "tell", content: "Shown." }),
+            F.result(),
+          ]);
+          assert.deepEqual(yield* outcome(h, 1), [true, ["warning"]]);
+        }),
+      );
+
+      // The user's own steer answers the block.
+      yield* Effect.scoped(
+        Effect.gen(function* () {
+          const h = yield* makeClaudeHarness();
+          const turn = yield* h.startTurn("Deploy it.");
+          yield* h.claude.emitAll(block);
+          yield* h.steerTurn(turn, "Skip the deploy.");
+          yield* h.claude.emitAll([
+            F.commandLifecycle(h.claude.promptUuid(1), "started"),
+            F.assistantText("Skipped."),
+            F.result({ userMessageUuid: h.claude.promptUuid(1) }),
+          ]);
+          assert.deepEqual(yield* outcome(h, 1), [false, ["info"]]);
+        }),
+      );
+
+      // Claude can be blocked in a background wake before its run attaches.
+      yield* Effect.scoped(
+        Effect.gen(function* () {
+          const h = yield* makeClaudeHarness();
+          yield* h.startTurn("Run the build in the background.");
+          yield* h.claude.emitAll([wakeTaskStarted, turnOneResult]);
+          yield* h.awaitTerminal(1);
+          yield* h.claude.emitAll([
+            wakeNotification,
+            wakeTurnInit,
+            F.assistantToolUse({ id: "call", name: "Agent", input: { prompt: "Check it." } }),
+            F.taskStarted({ taskId: "agent", toolUseId: "call", description: "Check it" }),
+            F.permissionDenied("Bash", "agent-deploy", "Deploys to production", "agent"),
+            ...block,
+          ]);
+          yield* h.awaitContinuation(1);
+          yield* h.startWakeTurn("Background task completed.", { providerTurnOrdinal: 2 });
+          yield* h.claude.emitAll([wakeAssistant, wakeResult]);
+          assert.deepEqual(yield* outcome(h, 2), [true, ["info", "warning"]]);
+        }),
+      );
+    }).pipe(Effect.provide(layerAdapterTest)),
+  );
+
   it.effect("resolves cached managed policy from the configured home through the real SDK", () =>
     Effect.gen(function* () {
       const fileSystem = yield* FileSystem.FileSystem;

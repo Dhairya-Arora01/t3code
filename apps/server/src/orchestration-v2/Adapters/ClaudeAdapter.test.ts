@@ -2043,21 +2043,26 @@ describe("ClaudeAdapter approvals, permissions, settings restrictions & plan mod
         }),
       );
 
-      // The user's own steer answers the block.
-      yield* Effect.scoped(
-        Effect.gen(function* () {
-          const h = yield* makeClaudeHarness();
-          const turn = yield* h.startTurn("Deploy it.");
-          yield* h.claude.emitAll(block);
-          yield* h.steerTurn(turn, "Skip the deploy.");
-          yield* h.claude.emitAll([
-            F.commandLifecycle(h.claude.promptUuid(1), "started"),
-            F.assistantText("Skipped."),
-            F.result({ userMessageUuid: h.claude.promptUuid(1) }),
-          ]);
-          assert.deepEqual(yield* outcome(h, 1), [false, ["info"]]);
-        }),
-      );
+      // The user's own steer answers the blocks before it, not one after it.
+      for (const blockedAgain of [false, true]) {
+        yield* Effect.scoped(
+          Effect.gen(function* () {
+            const h = yield* makeClaudeHarness();
+            const turn = yield* h.startTurn("Deploy it.");
+            for (const frame of block) yield* h.claude.emitAndWait(frame);
+            yield* h.steerTurn(turn, "Skip the deploy.");
+            yield* h.claude.emitAll([
+              ...(blockedAgain ? block : [F.commandLifecycle(h.claude.promptUuid(1), "started")]),
+              F.assistantText("Answered."),
+              F.result({ userMessageUuid: h.claude.promptUuid(1) }),
+            ]);
+            assert.deepEqual(
+              yield* outcome(h, 1),
+              blockedAgain ? [true, ["info", "warning"]] : [false, ["info"]],
+            );
+          }),
+        );
+      }
 
       // Claude can be blocked in a background wake before its run attaches.
       yield* Effect.scoped(

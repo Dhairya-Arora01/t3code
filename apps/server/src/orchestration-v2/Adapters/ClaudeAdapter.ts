@@ -11780,8 +11780,6 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             context.pendingSteers.delete(uuid);
             // Claude now answers this steer, and that answer's result ends the turn.
             absorbHeldResult(context);
-            // The user has spoken since those calls were blocked.
-            if (steer.direct) yield* passBlockedToolCalls(context, uuid);
             // A result echo arrives after the reply, too late to use as its start position.
             yield* emitSteerStatus(
               context,
@@ -17923,6 +17921,10 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
                 return next;
               });
               yield* emitSteerStatus(currentTurn, messageId, "pending");
+              // The user has spoken since those calls were blocked. A later block still counts.
+              if (currentTurn.pendingSteers.get(steerUuid)?.direct === true) {
+                yield* passBlockedToolCalls(currentTurn, steerUuid);
+              }
               yield* existing.query.offer(userMessage, commitOffer);
             }).pipe(Effect.provideService(Scheduler.MaxOpsBeforeYield, Number.POSITIVE_INFINITY));
             yield* Effect.uninterruptibleMask((restore) =>

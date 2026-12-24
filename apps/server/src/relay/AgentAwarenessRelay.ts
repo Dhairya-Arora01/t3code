@@ -485,8 +485,8 @@ export const makeWithSource = Effect.fn("AgentAwarenessRelay.makeWithSource")(fu
     ThreadId,
     { readonly identity: string; readonly updatedAt: string }
   >();
-  // When each run with blocked tool calls ended, until the user opens its thread. Only that visit
-  // changes what these threads publish, so visits to other threads and the sweep read nothing.
+  // When each run with blocked tool calls ended, until the user opens its thread. A visit can
+  // arrive while that run's wait is still being published.
   const unseenDenials = new Map<ThreadId, DateTime.Utc>();
   // Android keys alerts by phase and time. Keep each child's first alert time
   // even when a sibling's newer request temporarily takes over the parent row.
@@ -1236,10 +1236,7 @@ export const makeWithSource = Effect.fn("AgentAwarenessRelay.makeWithSource")(fu
                 const threadIds = [...heartbeatDueByWorkingThread.keys()];
                 for (const threadId of threadIds) heartbeatDueByWorkingThread.set(threadId, true);
                 return Effect.forEach(
-                  [
-                    ...threadIds,
-                    ...[...publishedWaitByThread.keys()].filter((id) => !unseenDenials.has(id)),
-                  ],
+                  [...threadIds, ...publishedWaitByThread.keys()],
                   enqueueThreadPublish,
                   {
                     discard: true,
@@ -1276,9 +1273,11 @@ export const makeWithSource = Effect.fn("AgentAwarenessRelay.makeWithSource")(fu
           let seesDenial = false;
           if (event.type === "thread.visit-recorded" && event.payload.lastVisitedAt !== null) {
             const deniedAt = unseenDenials.get(threadId);
+            // After a restart only the republished wait is known.
             seesDenial =
-              deniedAt !== undefined &&
-              DateTime.isGreaterThanOrEqualTo(event.payload.lastVisitedAt, deniedAt);
+              deniedAt === undefined
+                ? publishedWaitByThread.has(threadId)
+                : DateTime.isGreaterThanOrEqualTo(event.payload.lastVisitedAt, deniedAt);
             if (seesDenial) unseenDenials.delete(threadId);
           }
           if (!shouldPublishAgentAwarenessEvent(event, isForegroundItem(event)) && !seesDenial) {

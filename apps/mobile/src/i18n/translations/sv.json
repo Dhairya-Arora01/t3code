@@ -6141,6 +6141,7 @@
   "a2f4d7c36423bbe5": "Ingen transkriberingsmodell matchar.",
   "13ae98076a9970ef": ["Ta bort ", ["route"], "?"],
   "78901263cee625c0": "Dina behörigheter",
+  "1da180573ec1e6dd": "Gäller rutten som är markerad Används. Andra rutter kan ha andra behörigheter och har inte kontrollerats.",
   "d1df54e97a50d299": [["scope"], ": Tillåtet"],
   "25f9f18dceae075d": [["scope"], ": Inte beviljat"],
   "b7839c9072cf0aa7": "Lägg till rutt",

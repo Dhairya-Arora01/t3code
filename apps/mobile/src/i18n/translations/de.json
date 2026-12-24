@@ -6523,6 +6523,7 @@
   "a2f4d7c36423bbe5": "Kein Transkriptionsmodell passt.",
   "13ae98076a9970ef": [["route"], " entfernen?"],
   "78901263cee625c0": "Deine Berechtigungen",
+  "1da180573ec1e6dd": "Gilt für die als „In Verwendung“ markierte Route. Andere Routen können andere Berechtigungen haben und wurden nicht geprüft.",
   "d1df54e97a50d299": [["scope"], ": Erlaubt"],
   "25f9f18dceae075d": [["scope"], ": Nicht gewährt"],
   "b7839c9072cf0aa7": "Route hinzufügen",

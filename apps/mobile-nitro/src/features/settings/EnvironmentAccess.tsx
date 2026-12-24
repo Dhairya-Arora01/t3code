@@ -1,3 +1,4 @@
+import { useAtomValue } from "@effect/atom-react";
 import {
   accessFailureMessage,
   waitingConnectDevices,
@@ -36,6 +37,7 @@ import {
   AUTH_SCOPE_OPTIONS,
   sessionPermissionsUnavailableMessage,
 } from "@t3tools/shared/authScopeOptions";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { msg, type Msg } from "gt-i18n";
 import { useNavigation } from "nitro-ui-navigation";
 import type { StackNavigationProp } from "nitro-ui-navigation";
@@ -48,7 +50,7 @@ import { useSecondClock } from "../../lib/useSecondClock.ts";
 import type { SettingsRoutes } from "../../routes.ts";
 import { authEnvironment } from "../../state/auth.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
-import { readEnvironmentScope } from "../../state/server.ts";
+import { environmentSession, readEnvironmentScope } from "../../state/server.ts";
 import { GroupedRow, GroupedSection } from "../../ui/Grouped.tsx";
 import { Icon } from "../../ui/Icon.tsx";
 import { useTheme } from "../../ui/theme.ts";
@@ -286,7 +288,9 @@ export function EnvironmentAccess({
           </GroupedSection>
         </>
       )}
-      <SessionPermissions access={access} />
+      <GroupedSection title={m(msg("Permissions"))}>
+        <SessionPermissions environmentId={environmentId} connected={access.connected} />
+      </GroupedSection>
     </>
   );
 }
@@ -453,18 +457,27 @@ function RevokeRow(props: {
   );
 }
 
-/** What this phone's own session may do on the environment, folded under a row. */
-function SessionPermissions({
-  access,
+/**
+ * What this phone's own session may do on the environment, folded under a row. It reads the
+ * session itself, so the section around it does not render when the session changes.
+ */
+export function SessionPermissions({
+  environmentId,
+  connected,
+  routeContext,
 }: {
-  readonly access: ReturnType<typeof useEnvironmentAccess>;
+  readonly environmentId: EnvironmentId;
+  readonly connected: boolean;
+  /** Among the saved routes, where the permissions belong to the one in use. */
+  readonly routeContext?: boolean;
 }) {
   const m = useMessages();
   const [open, setOpen] = useState(false);
-  const { connected, session, sessionResult } = access;
+  const sessionResult = useAtomValue(environmentSession.sessionStateAtom(environmentId));
+  const session = AsyncResult.getOrElse(sessionResult, () => null);
   const failed = sessionResult._tag === "Failure";
   return (
-    <GroupedSection title={m(msg("Permissions"))}>
+    <>
       <GroupedRow
         icon="checkmark.circle"
         title={m(msg("Your permissions"))}
@@ -474,7 +487,15 @@ function SessionPermissions({
       {!open ? null : connected && !failed && !sessionResult.waiting && session?.authenticated ? (
         <>
           <TextBlock
-            lines={[m(msg("These permissions apply to this client’s current connection."))]}
+            lines={[
+              routeContext
+                ? m(
+                    msg(
+                      "Applies to the route marked In use. Other routes may have different permissions and have not been checked.",
+                    ),
+                  )
+                : m(msg("These permissions apply to this client’s current connection.")),
+            ]}
           />
           <TextBlock
             lines={AUTH_SCOPE_OPTIONS.map(({ scope, title }) =>
@@ -498,6 +519,6 @@ function SessionPermissions({
           ]}
         />
       )}
-    </GroupedSection>
+    </>
   );
 }

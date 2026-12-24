@@ -6399,6 +6399,7 @@
   "a2f4d7c36423bbe5": "Aucun modèle de transcription ne correspond.",
   "13ae98076a9970ef": ["Supprimer ", ["route"], " ?"],
   "78901263cee625c0": "Vos autorisations",
+  "1da180573ec1e6dd": "S’applique à la route marquée Utilisée. Les autres routes peuvent avoir des autorisations différentes et n’ont pas été vérifiées.",
   "d1df54e97a50d299": [["scope"], " : autorisé"],
   "25f9f18dceae075d": [["scope"], " : non accordé"],
   "b7839c9072cf0aa7": "Ajouter une route",

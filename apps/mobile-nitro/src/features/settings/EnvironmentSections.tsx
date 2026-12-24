@@ -53,6 +53,7 @@ import { Icon } from "../../ui/Icon.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
 import { useTheme } from "../../ui/theme.ts";
 import { ActionRow, ConfirmRow, Note, TextBlock } from "./controls.tsx";
+import { SessionPermissions } from "./EnvironmentAccess.tsx";
 import { checkEnvironmentUpdate } from "./environmentUpdate.ts";
 
 function failureText(
@@ -141,6 +142,11 @@ export function RoutesSection(props: { readonly environmentId: EnvironmentId }) 
         )
       }
     >
+      <SessionPermissions
+        environmentId={props.environmentId}
+        connected={activeId !== null}
+        routeContext
+      />
       {routes.map((route, index) => {
         const id = ids[index]!;
         const status =

@@ -6371,6 +6371,7 @@
   "a2f4d7c36423bbe5": "Ningún modelo de transcripción coincide.",
   "13ae98076a9970ef": ["¿Quitar ", ["route"], "?"],
   "78901263cee625c0": "Tus permisos",
+  "1da180573ec1e6dd": "Se aplica a la ruta marcada como En uso. Otras rutas pueden tener permisos distintos y no se han comprobado.",
   "d1df54e97a50d299": [["scope"], ": permitido"],
   "25f9f18dceae075d": [["scope"], ": no concedido"],
   "b7839c9072cf0aa7": "Añadir ruta",

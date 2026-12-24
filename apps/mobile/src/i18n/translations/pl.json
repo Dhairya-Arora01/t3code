@@ -6820,6 +6820,7 @@
   "a2f4d7c36423bbe5": "Żaden model transkrypcji nie pasuje.",
   "13ae98076a9970ef": ["Usunąć ", ["route"], "?"],
   "78901263cee625c0": "Twoje uprawnienia",
+  "1da180573ec1e6dd": "Dotyczy trasy oznaczonej W użyciu. Inne trasy mogą mieć inne uprawnienia i nie zostały sprawdzone.",
   "d1df54e97a50d299": [["scope"], ": Dozwolone"],
   "25f9f18dceae075d": [["scope"], ": Nieprzyznane"],
   "b7839c9072cf0aa7": "Dodaj trasę",

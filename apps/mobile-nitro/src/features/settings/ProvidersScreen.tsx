@@ -44,7 +44,7 @@ import { type StackNavigationProp, useNavigation } from "nitro-ui-navigation";
 import { Text, View } from "nitro-ui-renderer";
 
 import { useFormattingLocale, useMessages } from "../../i18n/messages.ts";
-import { openUrl } from "../../platform/native.ts";
+import { t3Platform } from "../../platform/native.ts";
 
 import type { SettingsRoutes } from "../../routes.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
@@ -251,7 +251,16 @@ export function ProviderAccount(props: {
     !signedIn &&
     (provider.setup?.canAuthenticate === false ||
       (provider.driver === "acpRegistry" && state?.methods?.length === 0));
-  const canSignIn = !active && !needsExternalSetup && provider.enabled && provider.installed;
+  const canSignIn =
+    !active &&
+    !needsExternalSetup &&
+    provider.setup?.canAuthenticate !== false &&
+    provider.enabled &&
+    provider.installed;
+  // An Antigravity API key or Agent Platform account is connected, not signed in to.
+  const usesCredentials =
+    provider.driver === "antigravity" &&
+    (provider.auth.type === "gemini-api-key" || provider.auth.type === "agent-platform");
   const canSignOut =
     !active && signedIn && (provider.auth.canLogout ?? provider.setup?.canAuthenticate) === true;
   const disabled = pending || authError !== null || discovering || state === null;
@@ -282,6 +291,14 @@ export function ProviderAccount(props: {
       );
     }
     return false;
+  };
+  const open = (target: string, failed: string) => {
+    void t3Platform()
+      .openURL(target)
+      .catch(() => false)
+      .then((opened) => {
+        if (!opened) setError(failed);
+      });
   };
   const send = (response: ProviderAuthResponse) => {
     const flowId = state?.flowId;
@@ -341,7 +358,9 @@ export function ProviderAccount(props: {
                   ? m(msg("Checking…"))
                   : !provider.installed
                     ? m(msg("Not installed"))
-                    : m(msg("Not signed in"));
+                    : usesCredentials
+                      ? m(msg("Connect to load models"))
+                      : m(msg("Not signed in"));
   const methods = signInChoices(state?.methods ?? []);
   const footer =
     showCallback && !callbackIsCode
@@ -420,7 +439,7 @@ export function ProviderAccount(props: {
           reason={failure}
         />
       )}
-      {install?.kind === "running" && install.percent !== null ? (
+      {install?.kind === "running" ? (
         <InstallProgress key="progress" percent={install.percent} />
       ) : null}
       {install?.kind === "offer" && !active ? (
@@ -463,7 +482,9 @@ export function ProviderAccount(props: {
           key="docs"
           icon="arrow.up.right"
           title={m(msg("Docs"))}
-          onPress={() => openUrl(provider.setup!.documentationUrl!)}
+          onPress={() =>
+            open(provider.setup!.documentationUrl!, m(msg("Could not open the provider docs.")))
+          }
         />
       ) : null}
       {interaction?.type === "deviceCode" ? (
@@ -477,7 +498,7 @@ export function ProviderAccount(props: {
           key="open"
           icon="globe"
           title={m(msg("Open sign-in page"))}
-          onPress={() => openUrl(url)}
+          onPress={() => open(url, m(msg("Could not open the sign-in page.")))}
         />
       ) : null}
       {needsConsent ? (
@@ -599,7 +620,13 @@ export function ProviderAccount(props: {
       ) : canSignIn ? (
         <ActionRow
           icon="person.crop.circle"
-          title={signedIn ? m(msg("Change account")) : m(msg("Sign in"))}
+          title={
+            signedIn
+              ? m(msg("Change account"))
+              : usesCredentials
+                ? m(msg("Connect"))
+                : m(msg("Sign in"))
+          }
           busy={pending}
           disabled={disabled}
           onPress={() => start()}
@@ -632,19 +659,27 @@ export function ProviderAccount(props: {
   );
 }
 
-export function InstallProgress({ percent }: { readonly percent: number }) {
+export function InstallProgress({ percent }: { readonly percent: number | null }) {
   const theme = useTheme();
   return (
     <View layout={{ paddingLeft: 18, paddingRight: 18, paddingTop: 14, paddingBottom: 14 }}>
-      <View
-        layout={{ height: 4, flexDirection: "row" }}
-        style={{ background: theme.border, cornerRadius: 2 }}
-      >
+      {percent === null ? (
+        // An install that reports no percent: apps/mobile's still bar, so nothing repaints.
         <View
-          layout={{ width: `${percent}%`, height: 4 }}
-          style={{ background: theme.primary, cornerRadius: 2 }}
+          layout={{ height: 4 }}
+          style={{ background: theme.primary, cornerRadius: 2, opacity: 0.3 }}
         />
-      </View>
+      ) : (
+        <View
+          layout={{ height: 4, flexDirection: "row" }}
+          style={{ background: theme.border, cornerRadius: 2 }}
+        >
+          <View
+            layout={{ width: `${percent}%`, height: 4 }}
+            style={{ background: theme.primary, cornerRadius: 2 }}
+          />
+        </View>
+      )}
     </View>
   );
 }
